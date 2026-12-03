@@ -2486,7 +2486,14 @@ surprise | 놀라게 하다; 놀라움 | The news will surprise everyone.
 territory | 영토, 영역 | The lion guards its territory.
 traditional | 전통적인 | Hanbok is traditional Korean clothing.
 volunteer | 자원봉사자 | She works as a volunteer at the library.
-worry | 걱정하다 | Don't worry about the test.`;
+worry | 걱정하다 | Don't worry about the test.
+acquire | 얻다, 습득하다 | It takes time to acquire a new language.
+negotiate | 협상하다 | The two teams had to negotiate a fair deal.
+obstacle | 장애물 | A stone on the board is an obstacle to your plan.
+sufficient | 충분한 | Do you have sufficient time to finish the test?
+consequence | (어떤 일의) 결과, 영향 | Every choice has a consequence.
+adjacent | 인접한, 바로 옆의 | Your new tile must be adjacent to your land.
+occupy | 차지하다, 점유하다 | Our team wants to occupy the largest area.`;
 const PTS=k=>k>=8?10:[0,0,0,1,2,4,6,8][k];
 const D=[[1,0],[-1,0],[0,1],[0,-1]];
 const ID=c=>'ttang-english-v1-'+c;
@@ -2677,7 +2684,7 @@ function renderForm(){
   $('#jGo').onclick=()=>{const code=$('#jCode').value.replace(/\D/g,''),name=$('#jName').value.trim();
    if(code.length!==4)return formErr('방 코드는 숫자 4자리예요.');if(!name)return formErr('이름을 입력해 주세요.');
    store.set('ttang-name',name);$('#jGo').disabled=true;$('#jGo').textContent='연결 중…';clientJoin(code,name);setTimeout(()=>{const b=$('#jGo');if(b&&!S){b.disabled=false;b.textContent='참가하기'}},8000)};return}
- const saved=store.get('ttang-en-words')||WORDS,dsh=screen==='dsetup';
+ const saved=store.get('ttang-en-words-v2')||WORDS,dsh=screen==='dsetup';
  $('#app').innerHTML=`<div class="setup"><div class="card"><h2>${dsh?'선생님: 방 여러 개 열기':'방 만들기'}</h2><p>${dsh?'방을 한꺼번에 열고 이 화면에서 모든 모둠을 지켜봐요. 이 컴퓨터가 모든 방을 진행하므로 수업이 끝날 때까지 이 창을 닫지 마세요. 방마다 플레이어는 최대 4명이에요.':'설정을 고르고 방을 열면 4자리 코드가 나와요. 참가자들이 그 코드로 들어옵니다. 플레이어는 최대 4명이에요.'}</p>
  <div class="grid2">${dsh?`<label>방 개수<select id="sRooms">${[2,3,4,5,6,7,8,9,10].map(k=>`<option ${k===7?'selected':''}>${k}</option>`).join('')}</select></label>`:''}
   <label>게임판 크기<select id="sSize"><option value="12">12×12 (빠른 판)</option><option value="14" selected>14×14 (추천)</option><option value="16">16×16 (긴 판)</option></select></label>
@@ -2696,9 +2703,9 @@ function renderForm(){
   const words=$('#sW').value.split('\n').map(l=>l.split('|').map(s=>s.trim())).filter(a=>a[0]&&a[1]),quiz=$('#sQ').checked;
   if(quiz&&words.length<4)return formErr('단어가 4개 이상 있어야 퀴즈를 낼 수 있어요.');
   const cfg={n:+$('#sSize').value,rounds:+$('#sR').value,timer:+$('#sT').value,quiz,words};
-  if(dsh){store.set('ttang-en-words',$('#sW').value);NET.role='teacher';netStatus('선생님 대시보드');for(let k=0;k<+$('#sRooms').value;k++)newRoom(cfg,null,true);screen='dash';return render()}
+  if(dsh){store.set('ttang-en-words-v2',$('#sW').value);NET.role='teacher';netStatus('선생님 대시보드');for(let k=0;k<+$('#sRooms').value;k++)newRoom(cfg,null,true);screen='dash';return render()}
   const plays=$('#sP').checked,name=$('#sName').value.trim();if(plays&&!name)return formErr('이름을 입력해 주세요.');
-  store.set('ttang-en-words',$('#sW').value);if(name)store.set('ttang-name',name);
+  store.set('ttang-en-words-v2',$('#sW').value);if(name)store.set('ttang-name',name);
   $('#sGo').disabled=true;$('#sGo').textContent='방 여는 중…';
   hostCreate(cfg,plays?name:null)};
 }
