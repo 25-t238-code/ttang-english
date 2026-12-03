@@ -2791,11 +2791,11 @@ function sideClick(e){const t=e.target.closest('button');if(!t||!S)return;const 
 function renderGame(){ensureBoard();renderBoard();renderSide();renderModal()}
 
 /* ---------- modals ---------- */
-function setModal(key,html,bind){if(!key){modalKey='';$('#ov').classList.remove('on');return}
- if(key===modalKey)return;modalKey=key;$('#box').innerHTML=html;$('#ov').classList.add('on');bind&&bind();const f=$('#box .pri')||$('#box button:not(:disabled)');if(f)f.focus()}
+function setModal(key,html,bind,top){if(!key){modalKey='';$('#ov').classList.remove('on');return}
+ if(key===modalKey)return;modalKey=key;$('#box').innerHTML=html;$('#ov').classList.add('on');bind&&bind();const f=$('#box .pri')||$('#box button:not(:disabled)');if(f)f.focus(top?{preventScroll:true}:undefined);if(top)$('#box').scrollTop=0}
 function renderModal(){
- if(L.rules)return setModal('rules',rulesHTML(),()=>{$('#rOk').onclick=()=>{L.rules=false;modalKey='';renderModal()}});
- if(S&&S.phase==='end'&&!L.hideEnd)return setModal('end:'+S.msg,resultsHTML(),()=>{$('#eSee').onclick=()=>{L.hideEnd=true;renderModal()}});
+ if(L.rules)return setModal('rules',rulesHTML(),()=>{$('#rOk').onclick=()=>{L.rules=false;modalKey='';renderModal()}},true);
+ if(S&&S.phase==='end'&&!L.hideEnd)return setModal('end:'+S.msg,resultsHTML(),()=>{$('#eSee').onclick=()=>{L.hideEnd=true;renderModal()}},true);
  const qz=S&&S.quiz;
  if(qz&&L.pid>=0&&['quiz','place','stone'].includes(S.phase)&&!L.closed[qz.id]){
   const answered=S.answered.includes(L.pid),fb=L.fb&&L.fb.qid===qz.id?L.fb:null;
@@ -2877,7 +2877,7 @@ function dashDraw(){
  if(modalKey==='codes')codesModal(true);
 }
 function codesModal(refresh){const html=`<h2>모둠별 방 코드</h2><p class="small" style="margin:0">자기 모둠의 QR코드를 찍거나, [방 참가하기]에서 코드를 입력해요.</p><div class="codes">${ROOMS.map((R,ri)=>`<div><span class="small">${ri+1}모둠</span><b>${esc(R.code||'----')}</b>${R.code&&R.G?qrBlock(R.code,true):''}</div>`).join('')}</div><div class="row"><button type="button" class="pri" id="cOk">닫기</button></div>`;
- if(refresh)modalKey='';setModal('codes',html,()=>{$('#cOk').onclick=()=>setModal('')})}
+ if(refresh)modalKey='';setModal('codes',html,()=>{$('#cOk').onclick=()=>setModal('')},true)}
 $('#app').addEventListener('click',e=>{if(screen!=='dash')return;const t=e.target.closest('button[data-d]');if(!t)return;const a=t.dataset.d,R=ROOMS[+t.dataset.r];
  if(a==='codes')return codesModal(true);
  if(a==='more'){newRoom(ROOMS[0].cfg,null,true);return dashDraw()}
