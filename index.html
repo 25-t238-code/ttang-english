@@ -2422,7 +2422,8 @@ var qrcode = function() {
 </script>
 <script>
 {
-const COLORS=['#e5484d','#3e7bfa','#f0b000','#9b5de5'];
+const COLORS=['#e5484d','#3e7bfa','#f0b000','#9b5de5','#0fa38f'];
+const MAXP=5;
 const SHAPES=[[[0,0],[0,1]],[[0,0],[0,1],[0,2]],[[0,0],[1,0],[1,1]],
 [[0,0],[0,1],[0,2],[0,3]],[[0,0],[0,1],[1,0],[1,1]],[[0,0],[0,1],[0,2],[1,1]],[[0,0],[1,0],[2,0],[2,1]],[[0,1],[0,2],[1,0],[1,1]],
 [[0,1],[0,2],[1,0],[1,1],[2,1]],[[0,0],[1,0],[2,0],[3,0],[4,0]],[[0,0],[1,0],[2,0],[3,0],[3,1]],[[0,1],[1,1],[2,0],[2,1],[3,0]],[[0,0],[0,1],[1,0],[1,1],[2,0]],[[0,0],[0,1],[0,2],[1,1],[2,1]],[[0,0],[0,2],[1,0],[1,1],[1,2]],[[0,0],[1,0],[2,0],[2,1],[2,2]],[[0,0],[1,0],[1,1],[2,1],[2,2]],[[0,1],[1,0],[1,1],[1,2],[2,1]],[[0,1],[1,0],[1,1],[2,1],[3,1]],[[0,0],[0,1],[1,1],[2,1],[2,2]]];
@@ -2556,7 +2557,7 @@ function addPlayer(name,tok){const i=G.players.length;G.players.push({name,color
 function hostMsg(conn,m){
  if(!G||!m||typeof m!=='object')return;
  if(m.t==='join'){let pid=H.tokens.indexOf(String(m.token||''));
-  if(pid<0&&G.phase==='lobby'&&G.players.length<4)pid=addPlayer(String(m.name||'').trim().slice(0,10)||'Player',String(m.token||''));
+  if(pid<0&&G.phase==='lobby'&&G.players.length<MAXP)pid=addPlayer(String(m.name||'').trim().slice(0,10)||'Player',String(m.token||''));
   conn.pid=pid;NET.conns.add(conn);if(pid>=0)G.players[pid].online=true;
   conn.send({t:'welcome',pid,code:G.code});
   if(pid>=0&&H.fb[pid]&&H.q&&H.fb[pid].qid===H.q.id)conn.send(H.fb[pid]);
@@ -2571,7 +2572,7 @@ function broadcast(){sendAll({t:'state',s:view()})}
 function hostStart(){
  const cfg=G.cfg,n=cfg.n,N=G.players.length;if(N<2)return;
  const grid=Array.from({length:n*n},()=>({o:-1,s:null,st:false,b:false}));
- const corners=[[2,2],[2,n-3],[n-3,n-3],[n-3,2]],use=N==2?[0,2]:N==3?[0,1,2]:[0,1,2,3];
+ const mid=Math.floor((n-1)/2),corners=[[2,2],[2,n-3],[n-3,n-3],[n-3,2],[mid,mid]],use=N==2?[0,2]:N==3?[0,1,2]:N==4?[0,1,2,3]:[0,1,2,3,4];
  G.players.forEach((p,i)=>{const[r,c]=corners[use[i]];Object.assign(grid[r*n+c],{o:i,b:true})});
  const free=(r,c)=>{const g=grid[r*n+c];if(g.o!==-1||g.s)return false;return D.every(([a,b])=>{const rr=r+a,cc=c+b;if(rr<0||cc<0||rr>=n||cc>=n)return true;const q=grid[rr*n+cc];return!q.s&&!q.b})};
  for(const[t,a,b] of [['coupon',2,5],['coin',5,2],['stone',6,4],['coin',5,6]]){let p=[Math.round(a*(n-1)/13),Math.round(b*(n-1)/13)];for(let k=0;k<4;k++){if(free(p[0],p[1]))grid[p[0]*n+p[1]].s=t;p=[p[1],n-1-p[0]]}}
@@ -2685,7 +2686,7 @@ function renderForm(){
    if(code.length!==4)return formErr('방 코드는 숫자 4자리예요.');if(!name)return formErr('이름을 입력해 주세요.');
    store.set('ttang-name',name);$('#jGo').disabled=true;$('#jGo').textContent='연결 중…';clientJoin(code,name);setTimeout(()=>{const b=$('#jGo');if(b&&!S){b.disabled=false;b.textContent='참가하기'}},8000)};return}
  const saved=store.get('ttang-en-words-v2')||WORDS,dsh=screen==='dsetup';
- $('#app').innerHTML=`<div class="setup"><div class="card"><h2>${dsh?'선생님: 방 여러 개 열기':'방 만들기'}</h2><p>${dsh?'방을 한꺼번에 열고 이 화면에서 모든 모둠을 지켜봐요. 이 컴퓨터가 모든 방을 진행하므로 수업이 끝날 때까지 이 창을 닫지 마세요. 방마다 플레이어는 최대 4명이에요.':'설정을 고르고 방을 열면 4자리 코드가 나와요. 참가자들이 그 코드로 들어옵니다. 플레이어는 최대 4명이에요.'}</p>
+ $('#app').innerHTML=`<div class="setup"><div class="card"><h2>${dsh?'선생님: 방 여러 개 열기':'방 만들기'}</h2><p>${dsh?'방을 한꺼번에 열고 이 화면에서 모든 모둠을 지켜봐요. 이 컴퓨터가 모든 방을 진행하므로 수업이 끝날 때까지 이 창을 닫지 마세요. 방마다 플레이어는 최대 5명이에요. 5명이면 16×16 판을 추천해요.':'설정을 고르고 방을 열면 4자리 코드가 나와요. 참가자들이 그 코드로 들어옵니다. 플레이어는 최대 5명이에요. 5명이면 16×16 판을 추천해요.'}</p>
  <div class="grid2">${dsh?`<label>방 개수<select id="sRooms">${[2,3,4,5,6,7,8,9,10].map(k=>`<option ${k===7?'selected':''}>${k}</option>`).join('')}</select></label>`:''}
   <label>게임판 크기<select id="sSize"><option value="12">12×12 (빠른 판)</option><option value="14" selected>14×14 (추천)</option><option value="16">16×16 (긴 판)</option></select></label>
   <label>라운드 수<select id="sR"><option>5</option><option>6</option><option selected>7</option><option>8</option><option>9</option></select></label>
@@ -2714,7 +2715,7 @@ function renderLobby(){
  builtKey='';const host=NET.role==='host';
  $('#app').innerHTML=`<div class="setup"><div class="card"><p style="margin:0">방 코드</p><div class="lob"><div class="code">${esc(S.code)}</div>${host?qrBlock(S.code,false):''}</div>
  <p>${host?'참가자는 QR코드를 찍거나, [방 참가하기]를 누르고 이 코드를 입력하면 돼요.':'방장이 게임을 시작할 때까지 기다려 주세요.'}${L.pid<0&&!host?' 방이 가득 차서 구경꾼으로 들어왔어요.':''}</p>
- <h3 class="dh" style="font-size:24px;margin:8px 0 4px">참가자 ${S.players.length} / 4</h3>${playerRows()||'<p class="small">아직 아무도 없어요.</p>'}
+ <h3 class="dh" style="font-size:24px;margin:8px 0 4px">참가자 ${S.players.length} / ${MAXP}</h3>${playerRows()||'<p class="small">아직 아무도 없어요.</p>'}
  <p class="small">게임판 ${S.cfg.n}×${S.cfg.n} · ${S.cfg.rounds}라운드 · 제한 시간 ${S.cfg.timer?S.cfg.timer+'초':'없음'}</p>
  ${host?`<div class="row"><button type="button" class="pri" id="lGo" ${S.players.length<2?'disabled':''}>게임 시작 (2명 이상)</button></div>`:''}</div></div>`;
  if(host)$('#lGo').onclick=()=>withRoom(SINGLE,hostStart);
@@ -2842,7 +2843,7 @@ function resultsHTML(){
  ${mineFirst.map(r=>`<p style="margin:10px 0 0"><b>${esc(r.p.name)}${r.i===L.pid?' (나)':''}</b>${r.p.wrong.length?'':' · 틀린 단어 없음'}</p>${r.p.wrong.length?`<ul class="wl">${r.p.wrong.map(w=>`<li><b>${esc(w[0])}</b> ${esc(w[1])}${w[2]?` <span class="small">— ${esc(w[2])}</span>`:''}</li>`).join('')}</ul>`:''}`).join('')}
  <div class="row" style="margin-top:18px"><button type="button" class="pri" id="eSee">게임판 보기</button></div>`}
 function rulesHTML(){return`<h2>규칙</h2><ol class="rules">
-<li>각자 귀퉁이 근처의 흰 점(베이스)에서 시작해요.</li>
+<li>각자 귀퉁이 근처의 흰 점(베이스)에서 시작해요. 5명이면 한 명은 가운데에서 시작해요.</li>
 <li>차례마다 영단어 문제가 나와요. 모두 자기 기기에서 함께 풀고, 맞히면 별 +1. 차례인 사람은 맞히면 코인도 +1 받아요.</li>
 <li>차례인 사람은 맨 앞 타일을 가져와 놓아요. 쿠폰 1장을 쓰면 앞의 다섯 개 중에서 고를 수 있어요. 돌리거나 뒤집어도 돼요.</li>
 <li>새 타일은 <b>내 땅과 변이 한 곳 이상 맞닿아야</b> 해요. <b>남의 땅이나 돌과는 변이 닿으면 안 되지만</b> 꼭짓점끼리는 괜찮아요.</li>
@@ -2859,7 +2860,7 @@ function dashRender(){if(screen!=='dash')return;clearTimeout(dashT);dashT=setTim
 function miniBoard(g){const n=g.cfg.n;let r='';g.grid.forEach((c,i)=>{const y=Math.floor(i/n),x=i%n;
  if(c.o>=0)r+=`<rect x="${x}" y="${y}" width="1" height="1" fill="${g.players[c.o].color}"/>`;else if(c.st)r+=`<rect x="${x+.15}" y="${y+.15}" width=".7" height=".7" rx=".3" fill="#9aa1a6"/>`;else if(c.s)r+=`<circle cx="${x+.5}" cy="${y+.5}" r=".22" fill="${c.s==='coin'?'#ffcf3d':c.s==='coupon'?'#ffe08a':'#cfd5d9'}"/>`});
  return`<svg class="mini" viewBox="0 0 ${n} ${n}" aria-hidden="true"><rect width="${n}" height="${n}" fill="#2f7d3b"/>${r}</svg>`}
-function roomStatus(g){if(!g)return'여는 중…';if(g.phase==='lobby')return`대기 중 · 참가 ${g.players.length}/4`;if(g.phase==='end')return'게임 끝';if(g.phase==='final')return'마지막 단계 (1칸 사기)';return`${g.round} / ${g.cfg.rounds} 라운드`}
+function roomStatus(g){if(!g)return'여는 중…';if(g.phase==='lobby')return`대기 중 · 참가 ${g.players.length}/${MAXP}`;if(g.phase==='end')return'게임 끝';if(g.phase==='final')return'마지막 단계 (1칸 사기)';return`${g.round} / ${g.cfg.rounds} 라운드`}
 function dashDraw(){
  if(screen!=='dash')return;
  const all=[];ROOMS.forEach((R,ri)=>{if(R.G)R.G.players.forEach((p,i)=>all.push({p,ri,code:R.code,k:R.G.grid?sq(R.G,i).k:0}))});
