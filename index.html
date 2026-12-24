@@ -36,6 +36,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;padding:20p
 .cell.bad{background:#b8322a!important;opacity:.85}
 .cell.gh{background:color-mix(in srgb,var(--pc) 35%,var(--lawn))!important;box-shadow:inset 0 0 0 2px var(--pc)}
 .cell.pick{outline:2px dashed #fff;outline-offset:-3px}
+.cell.edge::before{content:"";position:absolute;inset:16%;border:2px dashed rgba(255,255,255,.8);border-radius:4px;pointer-events:none}
 #sq{position:absolute;border:3px solid #fff;border-radius:4px;pointer-events:none;box-shadow:0 0 0 2px rgba(0,0,0,.35);transition:all .25s}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:center;color:#e6f2e6;font-size:13px;padding:8px 4px 0}
 .legend span{display:inline-flex;align-items:center;gap:6px}.legend svg{width:18px;height:18px}
@@ -88,6 +89,7 @@ table{width:100%;border-collapse:collapse;font-size:15px}th,td{padding:8px 6px;b
 .wl{margin:4px 0 0;padding-left:18px;font-size:14px}
 .rules li{margin-bottom:6px}
 .err{color:#b8322a;font-weight:700}
+.kick{min-height:36px;padding:4px 12px;font-size:13px;font-family:"Noto Sans KR",sans-serif;border-color:#e3b3a8;color:#b8322a;background:transparent}
 .dash{max-width:1400px;margin:0 auto;padding:18px max(3vw,14px)}
 .dhead{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:14px}.dhead h2{font-size:34px}.dhead .sp{flex:1}
 .rooms{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr));gap:14px}
@@ -2553,6 +2555,12 @@ function openRoom(R,tries){
  peer.on('disconnected',()=>{try{peer.reconnect()}catch(_){}});
 }
 addEventListener('beforeunload',e=>{if(ROOMS.some(R=>R.G&&R.G.phase!=='end')){e.preventDefault();e.returnValue=''}});
+function hostKick(pid){if(!G||G.phase!=='lobby'||!G.players[pid])return;const nm=G.players[pid].name;
+ for(const c of [...NET.conns])if(c.pid===pid){try{c.send({t:'kicked'})}catch(e){}NET.conns.delete(c);c.pid=null;setTimeout(()=>{try{c.close()}catch(e){}},400)}
+ G.players.splice(pid,1);H.tokens.splice(pid,1);G.players.forEach((p,i)=>{p.color=COLORS[i]});
+ for(const c of NET.conns)if(c.pid>pid){c.pid--;try{c.send({t:'welcome',pid:c.pid,code:G.code})}catch(e){}}
+ if(!(CUR&&CUR.dash)&&L.pid>pid)L.pid--;
+ G.msg=`${nm} 학생을 이 방에서 내보냈어요.`;broadcast()}
 function addPlayer(name,tok){const i=G.players.length;G.players.push({name,color:COLORS[i],coins:1,coupons:1,stars:0,asked:0,correct:0,wrong:[],online:true});H.tokens[i]=tok;return i}
 function hostMsg(conn,m){
  if(!G||!m||typeof m!=='object')return;
@@ -2643,6 +2651,7 @@ setInterval(()=>{for(const R of ROOMS)withRoom(R,()=>{if(!G||G.phase!=='place'||
 
 /* ---------- client ---------- */
 function clientJoin(code,name){
+ NET.kicked=false;L.kickMsg='';try{NET.peer&&NET.peer.destroy()}catch(e){}
  if(typeof Peer==='undefined'){formErr('연결 도구를 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.');return}
  NET.role='client';NET.code=code;NET.name=name;formErr('');netStatus('연결 중…');
  const peer=new Peer({debug:0});NET.peer=peer;
@@ -2653,12 +2662,13 @@ function clientJoin(code,name){
 function connectHost(){const c=NET.peer.connect(ID(NET.code),{reliable:true,serialization:'json'});NET.conn=c;
  c.on('open',()=>{L.lost=false;clearTimeout(NET.retry);c.send({t:'join',name:NET.name,token:TOKEN});netStatus(`방 ${NET.code}`)});
  c.on('data',clientMsg);
- c.on('close',()=>{if(NET.conn!==c)return;L.lost=true;netStatus('연결 끊김 · 다시 연결 중…');render();scheduleRetry()})}
-function scheduleRetry(){clearTimeout(NET.retry);NET.retry=setTimeout(()=>{if(L.lost||!S)connectHost()},3000)}
+ c.on('close',()=>{if(NET.conn!==c||NET.kicked)return;L.lost=true;netStatus('연결 끊김 · 다시 연결 중…');render();scheduleRetry()})}
+function scheduleRetry(){clearTimeout(NET.retry);NET.retry=setTimeout(()=>{if(!NET.kicked&&(L.lost||!S))connectHost()},3000)}
 function send(m){if(NET.role==='host')withRoom(SINGLE,()=>act(L.pid,m));else if(NET.conn&&NET.conn.open)NET.conn.send(m)}
 function clientMsg(m){
  if(!m||typeof m!=='object')return;
- if(m.t==='welcome'){L.pid=typeof m.pid==='number'?m.pid:-1;return}
+ if(m.t==='welcome'){L.pid=typeof m.pid==='number'?m.pid:-1;if(S)render();return}
+ if(m.t==='kicked'){NET.kicked=true;clearTimeout(NET.retry);try{NET.conn&&NET.conn.close()}catch(e){}S=null;L.pid=-1;L.joinCode='';L.kickMsg='방장이 이 방에서 내보냈어요. 자기 모둠 코드를 확인하고 다시 참가해 주세요.';screen='join';netStatus('연결 안 됨');modalKey='';$('#ov').classList.remove('on');render();return}
  if(m.t==='state'){const p=S;S=m.s;if(!p||p.turn!==S.turn||p.round!==S.round||p.phase!==S.phase&&S.phase==='final')Object.assign(L,{sel:0,rot:0,flip:0,anchor:null,removing:false,note:'',armed:null});
   if(L.sel>=Math.min(5,(S.deck||[]).length))L.sel=0;screen='game';render();return}
  if(m.t==='fb'){L.fb=m;L.pending=null;render();return}
@@ -2678,7 +2688,7 @@ function renderForm(){
   $('#hHost').onclick=()=>{screen='host';render()};$('#hDash').onclick=()=>{screen='dsetup';render()};$('#hJoin').onclick=()=>{screen='join';render()};return}
  if(screen==='join'){$('#app').innerHTML=`<div class="setup"><div class="card"><h2>방 참가하기</h2><p>방장 화면에 보이는 숫자 4자리를 입력하세요.</p>
   <div class="grid2"><label>방 코드<input id="jCode" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="예: 4827" value="${esc(L.joinCode||'')}"></label><label>내 이름<input id="jName" maxlength="10" value="${esc(store.get('ttang-name')||'')}"></label></div>
-  <div class="row"><button type="button" id="jBack">뒤로</button><button type="button" class="pri" id="jGo">참가하기</button></div><p class="err" id="fErr"></p></div></div>`;
+  <div class="row"><button type="button" id="jBack">뒤로</button><button type="button" class="pri" id="jGo">참가하기</button></div><p class="err" id="fErr">${esc(L.kickMsg||'')}</p></div></div>`;
   if(L.joinCode)setTimeout(()=>{const n=$('#jName');if(n){n.focus();n.select()}},0);
   $('#jBack').onclick=()=>{screen='home';render()};
   $('#jName').onkeydown=e=>{if(e.key==='Enter')$('#jGo').click()};
@@ -2710,7 +2720,7 @@ function renderForm(){
   $('#sGo').disabled=true;$('#sGo').textContent='방 여는 중…';
   hostCreate(cfg,plays?name:null)};
 }
-function playerRows(){return S.players.map((p,i)=>{const k=S.grid?sq(S,i).k:0;return`<div class="pl ${i===S.turn&&S.grid?'me':''}" style="--c:${p.color}"><span class="dot"></span><b>${esc(p.name)}${i===L.pid?' (나)':''}</b><span class="k">${S.grid?k+'×'+k:''}</span><span class="st">${p.online?'':'<span class="off">연결 끊김</span> · '}${S.grid?`코인 ${p.coins} · 쿠폰 ${p.coupons} · 별 ${p.stars} · 단어 ${p.correct}/${p.asked}`:'준비 완료'}</span></div>`}).join('')}
+function playerRows(){const kick=NET.role==='host'&&S.phase==='lobby';return S.players.map((p,i)=>{const k=S.grid?sq(S,i).k:0;return`<div class="pl ${i===S.turn&&S.grid?'me':''}" style="--c:${p.color}"><span class="dot"></span><b>${esc(p.name)}${i===L.pid?' (나)':''}</b><span class="k">${S.grid?k+'×'+k:kick&&i!==L.pid?`<button type="button" class="kick" data-kick="${i}">${L.armed==='kick'+i?'한 번 더 누르면 내보내요':'내보내기'}</button>`:''}</span><span class="st">${p.online?'':'<span class="off">연결 끊김</span> · '}${S.grid?`코인 ${p.coins} · 쿠폰 ${p.coupons} · 별 ${p.stars} · 단어 ${p.correct}/${p.asked}`:'준비 완료'}</span></div>`}).join('')}
 function renderLobby(){
  builtKey='';const host=NET.role==='host';
  $('#app').innerHTML=`<div class="setup"><div class="card"><p style="margin:0">방 코드</p><div class="lob"><div class="code">${esc(S.code)}</div>${host?qrBlock(S.code,false):''}</div>
@@ -2718,7 +2728,8 @@ function renderLobby(){
  <h3 class="dh" style="font-size:24px;margin:8px 0 4px">참가자 ${S.players.length} / ${MAXP}</h3>${playerRows()||'<p class="small">아직 아무도 없어요.</p>'}
  <p class="small">게임판 ${S.cfg.n}×${S.cfg.n} · ${S.cfg.rounds}라운드 · 제한 시간 ${S.cfg.timer?S.cfg.timer+'초':'없음'}</p>
  ${host?`<div class="row"><button type="button" class="pri" id="lGo" ${S.players.length<2?'disabled':''}>게임 시작 (2명 이상)</button></div>`:''}</div></div>`;
- if(host)$('#lGo').onclick=()=>withRoom(SINGLE,hostStart);
+ if(host){$('#lGo').onclick=()=>withRoom(SINGLE,hostStart);
+  document.querySelectorAll('[data-kick]').forEach(b=>b.onclick=()=>{const i=+b.dataset.kick,k='kick'+i;if(L.armed!==k){L.armed=k;return renderLobby()}L.armed=null;withRoom(SINGLE,()=>hostKick(i))})}
  renderModal();
 }
 function ensureBoard(){
@@ -2735,20 +2746,30 @@ function ensureBoard(){
 const myTurn=()=>S&&S.grid&&L.pid>=0&&S.turn===L.pid&&S.phase!=='end';
 const placing=()=>myTurn()&&!L.removing&&(S.phase==='place'||(S.phase==='final'&&S.players[L.pid].coins>=1));
 function curShape(st,sel,rot,flip){if(st.phase==='final')return[[0,0]];const id=st.deck[sel];return id==null?[[0,0]]:xform(SHAPES[id],rot,flip)}
-function sendHover(){clearTimeout(hoverT);hoverT=setTimeout(()=>{if(placing())send({t:'hover',anchor:L.anchor,rot:L.rot,flip:L.flip,sel:L.sel})},90)}
+/* the pointer rarely sits exactly on a working spot (on turn one only ~7 of 196 cells do), so snap to the nearest spot that works */
+function snapAnchor(a){if(!a)return null;const sh=curShape(S,L.sel,L.rot,L.flip);if(valid(S,absCells(sh,a),L.pid))return a;
+ const n=S.cfg.n;let best=null,bd=1e9;
+ for(let r=Math.max(0,a[0]-3);r<=Math.min(n-1,a[0]+3);r++)for(let c=Math.max(0,a[1]-3);c<=Math.min(n-1,a[1]+3);c++){const d=(r-a[0])**2+(c-a[1])**2;if(d<bd&&d<=8&&valid(S,absCells(sh,[r,c]),L.pid)){bd=d;best=[r,c]}}
+ return best}
+function frontier(){const n=S.cfg.n,p=L.pid,out=new Set();
+ S.grid.forEach((g,i)=>{if(g.o!==-1||g.st)return;const r=Math.floor(i/n),c=i%n;let own=false,bad=false;
+  for(const[a,b] of D){const rr=r+a,cc=c+b;if(rr<0||cc<0||rr>=n||cc>=n)continue;const q=S.grid[rr*n+cc];if(q.st)bad=true;else if(q.o===p)own=true;else if(q.o!==-1)bad=true}
+  if(own&&!bad)out.add(i)});return out}
+function sendHover(){clearTimeout(hoverT);hoverT=setTimeout(()=>{if(placing())send({t:'hover',anchor:L.anchor?(snapAnchor(L.anchor)||L.anchor):null,rot:L.rot,flip:L.flip,sel:L.sel})},90)}
 function cellClick(i){
  if(!myTurn())return;const n=S.cfg.n,g=S.grid[i],r=Math.floor(i/n),c=i%n;
  if(S.phase==='stone'){if(g.o!==-1||g.st||g.s){L.note='돌은 아무도 차지하지 않은 빈칸에만 놓을 수 있어요.';return renderSide()}send({t:'stone',i});return}
  if(L.removing){if(!g.st){L.note='돌이 있는 칸을 눌러 주세요.';return renderSide()}L.removing=false;send({t:'rmstone',i});return}
  if(!placing())return;
  const same=L.anchor&&L.anchor[0]===r&&L.anchor[1]===c;L.anchor=[r,c];
- const cs=absCells(curShape(S,L.sel,L.rot,L.flip),L.anchor);
- if(same&&valid(S,cs,L.pid)){send({t:'place',sel:L.sel,rot:L.rot,flip:L.flip,anchor:L.anchor});L.anchor=null}else{renderBoard();sendHover()}
+ const sa=snapAnchor(L.anchor);
+ if(same&&sa){send({t:'place',sel:L.sel,rot:L.rot,flip:L.flip,anchor:sa});L.anchor=null}else{if(same&&!sa)L.note='이 근처에는 놓을 수 없어요. 흰 점선 칸 가까이에 대 보거나, 회전·뒤집기를 해 보세요.';renderBoard();renderSide();sendHover()}
 }
 function renderBoard(){
  if(!S||!S.grid||!$('#board'))return;const n=S.cfg.n,pv=new Map(),gh=new Set();let ok=false;
  const b=$('#board');b.classList.toggle('mine',myTurn());
- if(L.anchor&&placing()){const cs=absCells(curShape(S,L.sel,L.rot,L.flip),L.anchor);ok=valid(S,cs,L.pid);cs.forEach(([r,c])=>{if(r>=0&&c>=0&&r<n&&c<n)pv.set(r*n+c,1)})}
+ const fr=placing()&&S.phase!=='stone'?frontier():null;
+ if(L.anchor&&placing()){const sa=snapAnchor(L.anchor),cs=absCells(curShape(S,L.sel,L.rot,L.flip),sa||L.anchor);ok=!!sa;cs.forEach(([r,c])=>{if(r>=0&&c>=0&&r<n&&c<n)pv.set(r*n+c,1)})}
  else if(!myTurn()&&S.ghost&&S.ghost.anchor&&S.phase!=='end'){absCells(curShape(S,S.ghost.sel,S.ghost.rot,S.ghost.flip),S.ghost.anchor).forEach(([r,c])=>{if(r>=0&&c>=0&&r<n&&c<n)gh.add(r*n+c)})}
  b.style.setProperty('--pc',S.phase==='end'?'#fff':S.players[S.turn].color);
  cellEls.forEach((el,i)=>{const g=S.grid[i];let cls='cell'+(Math.floor(i/n)%2?' alt':''),icon='';
@@ -2756,6 +2777,7 @@ function renderBoard(){
   if(g.st){cls+=' rock';icon='i-rock'}else if(g.s)icon='i-'+g.s;
   if(pv.has(i))cls+=ok?' ok':' bad';else if(gh.has(i)&&g.o<0)cls+=' gh';
   if(L.removing&&g.st)cls+=' pick';
+  if(fr&&fr.has(i)&&!pv.has(i))cls+=' edge';
   el.className=cls;if(el.dataset.ic!==icon){el.innerHTML=icon?`<svg><use href="#${icon}"/></svg>`:'';el.dataset.ic=icon}});
  const s=$('#sq'),who=S.phase==='end'?(L.pid>=0?L.pid:-1):S.turn,bq=who>=0?sq(S,who):null;
  if(bq&&bq.k>=2){s.hidden=false;Object.assign(s.style,{left:bq.at[1]/n*100+'%',top:bq.at[0]/n*100+'%',width:bq.k/n*100+'%',height:bq.k/n*100+'%'})}else s.hidden=true;
@@ -2775,7 +2797,7 @@ function renderSide(){
   html+=`<div class="card"><h3 class="dh" style="font-size:22px">${mine?'다음 타일':'다음 타일 (구경)'}</h3>
   <div class="queue">${q.map((s,i)=>`<button type="button" data-q="${i}" class="${mine&&i===L.sel?'on':''}" ${!can||(i>0&&me.coupons<1)?'disabled':''} aria-label="${i+1}번째 타일">${tileSVG(SHAPES[s],mine?me.color:cur.color)}<span>${i?'쿠폰':'기본'}</span></button>`).join('')}</div>
   <p class="small" style="margin:6px 0 0">보통은 맨 앞 타일을 써요. 쿠폰 1장을 쓰면 다섯 개 중에서 고를 수 있어요.</p>
-  ${mine?`<div class="cur">${tileSVG(curShape(S,L.sel,L.rot,L.flip),me.color)}<div class="small">판 위에서 초록은 놓을 수 있는 자리, 빨강은 안 되는 자리예요. 마우스는 클릭, 터치는 같은 칸을 두 번 눌러 놓아요. 키보드 R 회전 · F 뒤집기</div></div>
+  ${mine?`<div class="cur">${tileSVG(curShape(S,L.sel,L.rot,L.flip),me.color)}<div class="small"><b>흰 점선 칸</b>이 내 땅과 맞닿는 칸이에요. 타일이 이 칸에 걸치게 놓아요. 그 근처에 대면 놓을 수 있는 자리에 저절로 맞춰져요(초록). 마우스는 클릭, 터치는 같은 칸을 두 번 눌러 놓아요. 키보드 R 회전 · F 뒤집기</div></div>
   <div class="row"><button type="button" data-a="rot" ${!can?'disabled':''}>회전 ↻</button><button type="button" data-a="flip" ${!can?'disabled':''}>뒤집기 ⇋</button><button type="button" data-a="skip" ${!can?'disabled':''}>놓을 곳이 없어요 (버리기)</button></div>
   <div class="row"><button type="button" data-a="buy" ${me.coins<1||!['quiz','place'].includes(S.phase)?'disabled':''}>쿠폰 사기 (코인 1)</button><button type="button" data-a="rm" ${me.coins<1||!can?'disabled':''}>${L.removing?'돌 치우기 취소':'돌 치우기 (코인 1)'}</button></div>`:''}</div>`}
  html+=`<div class="card"><h3 class="dh" style="font-size:22px">플레이어</h3>${playerRows()}</div>`;
@@ -2875,8 +2897,8 @@ function dashDraw(){
   <div class="rtop"><div><div class="small">${ri+1}모둠 방</div><div class="rcode">${esc(R.code||'----')}</div></div><div class="rstat">${esc(roomStatus(g))}</div></div>
   ${R.err?`<p class="err">${esc(R.err)}</p><div class="row"><button type="button" data-r="${ri}" data-d="retry">다시 열기</button></div>`:''}
   ${g&&g.grid?miniBoard(g):''}
-  ${g?`<div>${g.players.map((p,i)=>`<div class="pl ${g.grid&&g.phase!=='end'&&i===g.turn?'me':''}" style="--c:${p.color}"><span class="dot"></span><b>${g.grid&&g.phase!=='end'&&i===g.turn?'▶ ':''}${esc(p.name)}</b><span class="k">${g.grid?sq(g,i).k+'×'+sq(g,i).k:''}</span><span class="st">${p.online?'':'<span class="off">연결 끊김</span> · '}별 ${p.stars} · 단어 ${p.correct}/${p.asked}${g.grid?` · 코인 ${p.coins}`:''}</span></div>`).join('')||'<p class="small">아직 아무도 없어요.</p>'}</div>
-  ${g.msg&&g.grid?`<p class="small" style="margin:8px 0 0">${esc(g.msg)}</p>`:''}
+  ${g?`<div>${g.players.map((p,i)=>`<div class="pl ${g.grid&&g.phase!=='end'&&i===g.turn?'me':''}" style="--c:${p.color}"><span class="dot"></span><b>${g.grid&&g.phase!=='end'&&i===g.turn?'▶ ':''}${esc(p.name)}</b><span class="k">${g.grid?sq(g,i).k+'×'+sq(g,i).k:g.phase==='lobby'?`<button type="button" class="kick" data-r="${ri}" data-d="kick" data-p="${i}">${DA.armed===ri+':kick:'+i?'한 번 더 누르면 내보내요':'내보내기'}</button>`:''}</span><span class="st">${p.online?'':'<span class="off">연결 끊김</span> · '}별 ${p.stars} · 단어 ${p.correct}/${p.asked}${g.grid?` · 코인 ${p.coins}`:''}</span></div>`).join('')||'<p class="small">아직 아무도 없어요.</p>'}</div>
+  ${g.msg?`<p class="small" style="margin:8px 0 0">${esc(g.msg)}</p>`:''}
   <div class="row">${g.phase==='lobby'?`<button type="button" class="pri" data-r="${ri}" data-d="start" ${g.players.length<2?'disabled':''}>시작 (2명 이상)</button>`:g.phase!=='end'?btn(ri,'skip','차례 넘기기')+btn(ri,'end','게임 끝내기'):''}</div>`:''}
  </div>`}).join('')}</div>
  <div class="dsum"><div class="card"><h3 class="dh" style="font-size:24px">반 전체 단어왕</h3>${kings.length?`<div class="scroll"><table><thead><tr><th>순위</th><th>이름</th><th>모둠</th><th>별</th><th>정답률</th></tr></thead><tbody>${kings.map((a,i)=>`<tr><td>${i+1}</td><td>${esc(a.p.name)}</td><td>${a.ri+1}</td><td><b>${a.p.stars}</b></td><td>${a.p.correct}/${a.p.asked}</td></tr>`).join('')}</tbody></table></div>`:'<p class="small">게임이 시작되면 여기에 모여요.</p>'}</div>
@@ -2893,6 +2915,7 @@ $('#app').addEventListener('click',e=>{if(screen!=='dash')return;const t=e.targe
  if(!R)return;
  if(a==='retry'){try{R.peer&&R.peer.destroy()}catch(_){}openRoom(R,0);return dashDraw()}
  if(a==='start')return withRoom(R,hostStart);
+ if(a==='kick'){const k=t.dataset.r+':kick:'+t.dataset.p;if(DA.armed!==k){DA.armed=k;return dashDraw()}DA.armed=null;return withRoom(R,()=>hostKick(+t.dataset.p))}
  if(a==='skip'||a==='end'){const k=t.dataset.r+':'+a;if(DA.armed!==k){DA.armed=k;return dashDraw()}DA.armed=null;withRoom(R,a==='skip'?hostSkip:hostEnd)}});
 $('#bRules').onclick=()=>{L.rules=true;renderModal()};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-say]');if(b)say(b.dataset.say)});
