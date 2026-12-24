@@ -2497,6 +2497,7 @@ sufficient | 충분한 | Do you have sufficient time to finish the test?
 consequence | (어떤 일의) 결과, 영향 | Every choice has a consequence.
 adjacent | 인접한, 바로 옆의 | Your new tile must be adjacent to your land.
 occupy | 차지하다, 점유하다 | Our team wants to occupy the largest area.`;
+const parseWords=t=>t.split(/\r?\n/).map(l=>(l.includes('|')?l.split('|'):l.split('\t')).map(x=>x.trim())).filter(a=>a[0]&&a[1]);
 const PTS=k=>k>=8?10:[0,0,0,1,2,4,6,8][k];
 const D=[[1,0],[-1,0],[0,1],[0,-1]];
 const ID=c=>'ttang-english-v1-'+c;
@@ -2704,15 +2705,17 @@ function renderForm(){
  </div>
  ${dsh?'':`<label class="chk" style="margin-top:14px"><input type="checkbox" id="sP" checked> 이 기기에서도 플레이하기</label>
  <label style="margin-top:8px" id="sNameL">내 이름<input id="sName" maxlength="10" value="${esc(store.get('ttang-name')||'')}"></label>`}
- <label class="chk" style="margin-top:14px"><input type="checkbox" id="sQ" checked> 차례마다 영단어 퀴즈 풀기</label>
- <label style="margin-top:12px">단어 목록 <span class="small" style="font-weight:400">한 줄에 하나씩 · 영어 단어 | 뜻 | 예문(선택) · 4개 이상 필요</span><textarea id="sW" spellcheck="false">${esc(saved)}</textarea></label>
+ <label style="margin-top:14px">단어 목록 <span class="small" style="font-weight:400">한 줄에 하나씩 · 영어 단어 | 뜻 | 예문(선택). 엑셀·구글 시트에서 칸째 복사해 붙여 넣어도 돼요.</span><textarea id="sW" spellcheck="false">${esc(saved)}</textarea></label>
+ <p class="small" id="sWc" style="margin:6px 0 0"></p>
  <div class="row"><button type="button" id="sBack">뒤로</button><button type="button" id="sReset">기본 단어로 되돌리기</button><button type="button" class="pri" id="sGo">${dsh?'방 열기':'방 열기'}</button></div>
  <p class="err" id="fErr"></p></div></div>`;
  if(!dsh)$('#sP').onchange=()=>{$('#sNameL').hidden=!$('#sP').checked};
- $('#sBack').onclick=()=>{screen='home';render()};$('#sReset').onclick=()=>{$('#sW').value=WORDS};
+ const wc=()=>{const k=parseWords($('#sW').value).length;$('#sWc').innerHTML=k>=4?`인식된 단어 <b>${k}개</b> · 차례마다 이 단어들로 문제가 나와요.`:`<span class="err">인식된 단어 ${k}개 — 4개 이상 있어야 해요. 줄마다 '단어 | 뜻' 형식인지 확인해 주세요.</span>`};
+ wc();$('#sW').addEventListener('input',wc);
+ $('#sBack').onclick=()=>{screen='home';render()};$('#sReset').onclick=()=>{$('#sW').value=WORDS;wc()};
  $('#sGo').onclick=()=>{
-  const words=$('#sW').value.split('\n').map(l=>l.split('|').map(s=>s.trim())).filter(a=>a[0]&&a[1]),quiz=$('#sQ').checked;
-  if(quiz&&words.length<4)return formErr('단어가 4개 이상 있어야 퀴즈를 낼 수 있어요.');
+  const words=parseWords($('#sW').value),quiz=true;
+  if(words.length<4)return formErr('인식된 단어가 4개보다 적어요. 줄마다 \'단어 | 뜻\' 형식으로 적거나 [기본 단어로 되돌리기]를 눌러 주세요.');
   const cfg={n:+$('#sSize').value,rounds:+$('#sR').value,timer:+$('#sT').value,quiz,words};
   if(dsh){store.set('ttang-en-words-v2',$('#sW').value);NET.role='teacher';netStatus('선생님 대시보드');for(let k=0;k<+$('#sRooms').value;k++)newRoom(cfg,null,true);screen='dash';return render()}
   const plays=$('#sP').checked,name=$('#sName').value.trim();if(plays&&!name)return formErr('이름을 입력해 주세요.');
@@ -2891,7 +2894,7 @@ function dashDraw(){
  const waiting=ROOMS.filter(R=>R.G&&R.G.phase==='lobby'&&R.G.players.length>=2).length;
  const btn=(ri,a,label)=>{const on=DA.armed===ri+':'+a;return`<button type="button" data-r="${ri}" data-d="${a}">${on?'한 번 더 누르면 실행':label}</button>`};
  $('#app').innerHTML=`<div class="dash">
- <div class="dhead"><h2>선생님 대시보드</h2><span class="small">방 ${ROOMS.length}개 · 학생은 [방 참가하기]에서 자기 모둠 코드를 입력해요</span><span class="sp"></span>
+ <div class="dhead"><h2>선생님 대시보드</h2><span class="small">방 ${ROOMS.length}개 · 영단어 퀴즈 켜짐 (단어 ${ROOMS[0]?ROOMS[0].cfg.words.length:0}개) · 학생은 [방 참가하기]에서 자기 모둠 코드를 입력해요</span><span class="sp"></span>
   <button type="button" data-d="codes">코드 크게 보기</button><button type="button" data-d="more">방 하나 더 열기</button><button type="button" class="pri" data-d="startall" ${waiting?'':'disabled'}>대기 중인 방 모두 시작 (${waiting})</button></div>
  <div class="rooms">${ROOMS.map((R,ri)=>{const g=R.G;return`<div class="card room">
   <div class="rtop"><div><div class="small">${ri+1}모둠 방</div><div class="rcode">${esc(R.code||'----')}</div></div><div class="rstat">${esc(roomStatus(g))}</div></div>
